@@ -8,13 +8,17 @@ import android.os.Build
 import android.os.PowerManager
 import java.util.Calendar
 
-data class Slot(val minutes: Int, val type: String)
+data class Slot(val minutes: Int, val type: String, val days: Int = 127)  // days: بت لكل يوم، 0=الأحد ... 6=السبت
 
 object Scheduler {
     // ===== إعدادات تقدر تعدلها =====
     const val APP_LABEL = "Login Hr"                 // اسم التطبيق زي ما بيظهر في الموبايل
-    val SKIP_DAYS: Set<Int> = emptySet()             // مثال: setOf(Calendar.FRIDAY)
     // ================================
+
+    val DAY_NAMES = listOf("الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت")
+    fun daysLabel(mask: Int): String =
+        if (mask == 127) "كل الأيام"
+        else DAY_NAMES.filterIndexed { i, _ -> ((mask shr i) and 1) == 1 }.joinToString("، ")
 
     const val IN = "IN"
     const val OUT = "OUT"
@@ -33,12 +37,13 @@ object Scheduler {
             .split(",").mapNotNull { p ->
                 val parts = p.split(":")
                 val m = parts[0].toIntOrNull() ?: return@mapNotNull null
-                Slot(m, if (parts.getOrNull(1) == IN) IN else OUT)
+                val mask = (parts.getOrNull(2)?.toIntOrNull() ?: 127) and 127
+                Slot(m, if (parts.getOrNull(1) == IN) IN else OUT, if (mask == 0) 127 else mask)
             }.distinctBy { it.minutes }.sortedBy { it.minutes }
 
     fun saveSlots(ctx: Context, list: List<Slot>) {
         val s = list.distinctBy { it.minutes }.sortedBy { it.minutes }
-            .joinToString(",") { "${it.minutes}:${it.type}" }
+            .joinToString(",") { "${it.minutes}:${it.type}:${it.days}" }
         prefs(ctx).edit().putString("slots", s).apply()
     }
 
@@ -51,7 +56,7 @@ object Scheduler {
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
                 if (timeInMillis <= now) add(Calendar.DAY_OF_YEAR, 1)
-                while (get(Calendar.DAY_OF_WEEK) in SKIP_DAYS) add(Calendar.DAY_OF_YEAR, 1)
+                while (((s.days shr (get(Calendar.DAY_OF_WEEK) - 1)) and 1) == 0) add(Calendar.DAY_OF_YEAR, 1)
             }.timeInMillis
             t to s
         }.minByOrNull { it.first }

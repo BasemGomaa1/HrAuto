@@ -83,11 +83,7 @@ class MainActivity : Activity() {
                     .setTitle("نوع التسجيل")
                     .setItems(arrayOf("حضور", "انصراف")) { _, which ->
                         val type = if (which == 0) Scheduler.IN else Scheduler.OUT
-                        val min = h * 60 + m
-                        Scheduler.saveSlots(this,
-                            Scheduler.getSlots(this).filter { it.minutes != min } + Slot(min, type))
-                        Scheduler.scheduleNext(this)
-                        refresh()
+                        pickDays(h * 60 + m, type)
                     }.show()
             }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), true).show()
         }
@@ -144,6 +140,27 @@ class MainActivity : Activity() {
 
     override fun onResume() { super.onResume(); refresh() }
 
+    private fun pickDays(min: Int, type: String) {
+        val checked = BooleanArray(7) { true }
+        AlertDialog.Builder(this)
+            .setTitle("أيام التشغيل")
+            .setMultiChoiceItems(Scheduler.DAY_NAMES.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("حفظ") { _, _ ->
+                var mask = 0
+                checked.forEachIndexed { i, on -> if (on) mask = mask or (1 shl i) }
+                if (mask == 0) {
+                    Toast.makeText(this, "لازم تختار يوم واحد على الأقل", Toast.LENGTH_LONG).show()
+                } else {
+                    Scheduler.saveSlots(this,
+                        Scheduler.getSlots(this).filter { it.minutes != min } + Slot(min, type, mask))
+                    Scheduler.scheduleNext(this)
+                    refresh()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun fmt(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
     private fun refresh() {
@@ -151,7 +168,7 @@ class MainActivity : Activity() {
         for (s in Scheduler.getSlots(this)) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(TextView(this).apply {
-                text = "${fmt(s.minutes)}  —  ${Scheduler.label(s.type)}"; textSize = 20f
+                text = "${fmt(s.minutes)}  —  ${Scheduler.label(s.type)}\n${Scheduler.daysLabel(s.days)}"; textSize = 18f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(Button(this).apply {
                 text = "حذف"
